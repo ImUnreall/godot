@@ -319,9 +319,21 @@ layout(set = 0, binding = 19) uniform texture2D ltc_lut2;
 
 layout(set = 0, binding = 20) uniform texture2D area_light_atlas;
 
-layout(set = 0, binding = 21, std430) readonly buffer SpatialStorageBuffer {
+layout(set = 0, binding = 21, std430) readonly buffer SpatialStorageBuffer0 {
 	uint words[];
-} spatial_storage_buffer;
+} spatial_storage_buffer_0;
+
+layout(set = 0, binding = 22, std430) readonly buffer SpatialStorageBuffer1 {
+	uint words[];
+} spatial_storage_buffer_1;
+
+layout(set = 0, binding = 23, std430) readonly buffer SpatialStorageBuffer2 {
+	uint words[];
+} spatial_storage_buffer_2;
+
+layout(set = 0, binding = 24, std430) readonly buffer SpatialStorageBuffer3 {
+	uint words[];
+} spatial_storage_buffer_3;
 
 /* Set 1: Render Pass (changes per render pass) */
 
@@ -353,7 +365,8 @@ struct ImplementationData {
 	bool volumetric_fog_enabled;
 	float volumetric_fog_inv_length;
 	float volumetric_fog_detail_spread;
-	uint spatial_storage_word_count;
+	uint volumetric_fog_pad;
+	uvec4 spatial_storage_word_counts;
 };
 
 layout(set = 1, binding = 1, std140) uniform ImplementationDataBlock {
@@ -364,14 +377,24 @@ implementation_data_block;
 #define implementation_data implementation_data_block.data
 
 uint storage_buffer_length(int slot) {
-	return slot == 0 ? implementation_data.spatial_storage_word_count : 0u;
+	if (uint(slot) >= 4u) {
+		return 0u;
+	}
+	return implementation_data.spatial_storage_word_counts[slot];
 }
 
 uint storage_buffer_read(int slot, uint index) {
 	if (index >= storage_buffer_length(slot)) {
 		return 0u;
 	}
-	return spatial_storage_buffer.words[index];
+	// Fixed bindings allow nonuniform slot IDs without descriptor indexing features.
+	switch (slot) {
+		case 0: return spatial_storage_buffer_0.words[index];
+		case 1: return spatial_storage_buffer_1.words[index];
+		case 2: return spatial_storage_buffer_2.words[index];
+		case 3: return spatial_storage_buffer_3.words[index];
+		default: return 0u;
+	}
 }
 
 struct InstanceData {

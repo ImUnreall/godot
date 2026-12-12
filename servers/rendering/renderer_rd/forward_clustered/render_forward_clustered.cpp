@@ -794,7 +794,10 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 	}
 
 	// Vulkan pads buffer ranges to alignment. Expose only the requested words.
-	scene_state.ubo.spatial_storage_word_count = RD::get_singleton()->get_global_storage_word_count();
+	static_assert(RD::GLOBAL_STORAGE_BUFFER_COUNT == 4, "Forward+ packs slot lengths into one uvec4.");
+	for (int slot = 0; slot < RD::GLOBAL_STORAGE_BUFFER_COUNT; slot++) {
+		scene_state.ubo.spatial_storage_word_counts[slot] = RD::get_singleton()->get_global_storage_word_count(slot);
+	}
 	RD::get_singleton()->buffer_update(scene_state.implementation_uniform_buffers[uniform_buffer_index], 0, sizeof(SceneState::UBO), &scene_state.ubo);
 
 	return uniform_buffer_index;
@@ -3292,8 +3295,14 @@ void RenderForwardClustered::base_uniforms_changed() {
 void RenderForwardClustered::_update_render_base_uniform_set() {
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 
-	const RID storage_buffer = RD::get_singleton()->get_global_storage_buffer();
-	if (bound_storage_buffer != storage_buffer || render_base_uniform_set.is_null() || !RD::get_singleton()->uniform_set_is_valid(render_base_uniform_set) || (lightmap_texture_array_version != light_storage->lightmap_array_get_version())) {
+	bool buffers_changed = false;
+	for (int slot = 0; slot < RD::GLOBAL_STORAGE_BUFFER_COUNT; slot++) {
+		if (bound_storage_buffers[slot] != RD::get_singleton()->get_global_storage_buffer(slot)) {
+			buffers_changed = true;
+			break;
+		}
+	}
+	if (buffers_changed || render_base_uniform_set.is_null() || !RD::get_singleton()->uniform_set_is_valid(render_base_uniform_set) || (lightmap_texture_array_version != light_storage->lightmap_array_get_version())) {
 		if (render_base_uniform_set.is_valid() && RD::get_singleton()->uniform_set_is_valid(render_base_uniform_set)) {
 			RD::get_singleton()->free_rid(render_base_uniform_set);
 		}
@@ -3478,11 +3487,12 @@ void RenderForwardClustered::_update_render_base_uniform_set() {
 			uniforms.push_back(u);
 		}
 
-		{
+		for (int slot = 0; slot < RD::GLOBAL_STORAGE_BUFFER_COUNT; slot++) {
+			const RID storage_buffer = RD::get_singleton()->get_global_storage_buffer(slot);
 			RD::Uniform u;
-			u.binding = 21;
+			u.binding = 21 + slot;
 			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
-			bound_storage_buffer = storage_buffer;
+			bound_storage_buffers[slot] = storage_buffer;
 			u.append_id(storage_buffer.is_valid() ? storage_buffer : empty_storage_buffer);
 			uniforms.push_back(u);
 		}
@@ -5287,7 +5297,7 @@ RenderForwardClustered::RenderForwardClustered() {
 #endif
 
 		{
-			// Keep binding 21 valid even when the logical word count is zero.
+			// Share a valid fallback descriptor across all empty slots.
 			const uint32_t zeros[4] = {};
 			empty_storage_buffer = RD::get_singleton()->storage_buffer_create(sizeof(zeros), Span<uint32_t>(zeros).reinterpret<uint8_t>());
 		}

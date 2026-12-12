@@ -73,6 +73,9 @@ private:
 	Thread::ID render_thread_id;
 
 public:
+	// Keep in sync with set 0 bindings 21..24 and the Forward+ uvec4 of lengths.
+	static constexpr int GLOBAL_STORAGE_BUFFER_COUNT = 4;
+
 	typedef int64_t DrawListID;
 	typedef int64_t ComputeListID;
 	typedef int64_t RaytracingListID;
@@ -213,8 +216,9 @@ private:
 
 	RID_Owner<Buffer, true> uniform_buffer_owner;
 	RID_Owner<Buffer, true> storage_buffer_owner;
-	RID global_storage_buffer; // Borrowed. Cleared when the buffer is freed.
-	uint32_t global_storage_word_count = 0;
+	// Borrowed RIDs. One allocation may be registered in more than one slot.
+	RID global_storage_buffers[GLOBAL_STORAGE_BUFFER_COUNT];
+	uint32_t global_storage_word_counts[GLOBAL_STORAGE_BUFFER_COUNT] = {};
 	RID_Owner<Buffer, true> texture_buffer_owner;
 
 	struct BufferGetDataRequest {
@@ -1063,9 +1067,15 @@ public:
 		return uniform_buffer_create(p_size_bytes, p_data, p_creation_bits);
 	}
 
-	bool set_global_storage_buffer(RID p_buffer);
-	RID get_global_storage_buffer() const { return global_storage_buffer; }
-	uint32_t get_global_storage_word_count() const { return global_storage_word_count; }
+	bool set_global_storage_buffer(int p_slot, RID p_buffer);
+	RID get_global_storage_buffer(int p_slot) const {
+		ERR_FAIL_INDEX_V(p_slot, GLOBAL_STORAGE_BUFFER_COUNT, RID());
+		return global_storage_buffers[p_slot];
+	}
+	uint32_t get_global_storage_word_count(int p_slot) const {
+		ERR_FAIL_INDEX_V(p_slot, GLOBAL_STORAGE_BUFFER_COUNT, 0);
+		return global_storage_word_counts[p_slot];
+	}
 
 	RID storage_buffer_create(uint32_t p_size_bytes, Span<uint8_t> p_data = {}, BitField<StorageBufferUsage> p_usage = 0, BitField<BufferCreationBits> p_creation_bits = 0);
 	RID _storage_buffer_create(uint32_t p_size_bytes, const Vector<uint8_t> &p_data, BitField<StorageBufferUsage> p_usage = 0, BitField<BufferCreationBits> p_creation_bits = 0) {

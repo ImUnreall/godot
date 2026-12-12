@@ -172,7 +172,7 @@ private:
 	virtual void setup_render_buffer_data(Ref<RenderSceneBuffersRD> p_render_buffers) override;
 
 	RID empty_storage_buffer;
-	RID bound_storage_buffer;
+	RID bound_storage_buffers[RD::GLOBAL_STORAGE_BUFFER_COUNT];
 	RID render_base_uniform_set;
 
 	uint64_t lightmap_texture_array_version = 0xFFFFFFFF;
@@ -329,7 +329,8 @@ private:
 			uint32_t volumetric_fog_enabled;
 			float volumetric_fog_inv_length;
 			float volumetric_fog_detail_spread;
-			uint32_t spatial_storage_word_count;
+			uint32_t volumetric_fog_pad = 0;
+			uint32_t spatial_storage_word_counts[RD::GLOBAL_STORAGE_BUFFER_COUNT];
 		};
 
 		struct PushConstantUbershader {

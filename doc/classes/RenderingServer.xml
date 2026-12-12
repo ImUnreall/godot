@@ -1833,7 +1833,7 @@
 			<param index="0" name="slot" type="int" />
 			<param index="1" name="buffer" type="RID" />
 			<description>
-				Binds a storage buffer from [method get_rendering_device] for read-only access in Forward+ spatial shaders. Only slot 0 is supported. Call on the render thread before drawing. The size must be a positive multiple of four bytes. Shader indices and lengths count 32-bit words.
+				Binds a storage buffer from [method get_rendering_device] for read-only access in Forward+ spatial shaders. Slots 0 through 3 are independent. The same buffer can occupy several slots. Freeing it clears every matching slot. Call on the render thread before drawing. The size must be a positive multiple of four bytes. Shader indices and lengths count 32-bit words.
 				Returns [code]true[/code] on success. The caller retains ownership. An empty RID clears the slot, as does freeing the bound buffer.
 			</description>
 		</method>

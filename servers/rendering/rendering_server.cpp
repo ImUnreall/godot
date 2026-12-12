@@ -1890,11 +1890,10 @@ RenderingDevice *RenderingServer::get_rendering_device() const {
 
 bool RenderingServer::global_storage_buffer_set(int p_slot, RID p_buffer) {
 	ERR_FAIL_COND_V_MSG(!is_on_render_thread(), false, "Use call_on_render_thread to change spatial storage buffers.");
-	ERR_FAIL_COND_V_MSG(p_slot != 0, false, "Only spatial storage buffer slot 0 is available.");
 	ERR_FAIL_COND_V_MSG(get_current_rendering_method() != "forward_plus", false, "Spatial storage buffers require Forward+.");
 	RenderingDevice *rd = get_rendering_device();
 	ERR_FAIL_NULL_V(rd, false);
-	return rd->set_global_storage_buffer(p_buffer);
+	return rd->set_global_storage_buffer(p_slot, p_buffer);
 }
 
 bool RenderingServer::global_storage_buffer_clear(int p_slot) {
