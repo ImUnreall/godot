@@ -6478,6 +6478,11 @@ ShaderLanguage::Node *ShaderLanguage::_parse_expression(BlockNode *p_block, cons
 						if (is_supported_frag_only_funcs && stages) {
 							for (const KeyValue<StringName, FunctionInfo> &E : *stages) {
 								if (E.value.stage_functions.has(name)) {
+									// Stage functions shared with vertex are safe in vertex helpers too.
+									if (stages->has("vertex") && (*stages)["vertex"].stage_functions.has(name)) {
+										is_builtin = true;
+										break;
+									}
 									// Register usage of the restricted stage function.
 									calls_info[current_function].uses_restricted_items.push_back(Pair<StringName, CallInfo::Item>(name, CallInfo::Item(CallInfo::Item::ITEM_TYPE_BUILTIN, _get_tkpos())));
 									is_builtin = true;

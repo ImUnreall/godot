@@ -88,6 +88,21 @@ ShaderTypes::ShaderTypes() {
 	shader_modes[RSE::SHADER_SPATIAL].functions["constants"].built_ins["CLIP_SPACE_FAR"] = constt(ShaderLanguage::TYPE_FLOAT);
 	shader_modes[RSE::SHADER_SPATIAL].functions["constants"].built_ins["IS_MULTIVIEW"] = constt(ShaderLanguage::TYPE_BOOL);
 
+	{
+		ShaderLanguage::StageFunctionInfo length_func;
+		length_func.return_type = ShaderLanguage::TYPE_UINT;
+		length_func.arguments.push_back(ShaderLanguage::StageFunctionInfo::Argument("slot", ShaderLanguage::TYPE_INT));
+
+		ShaderLanguage::StageFunctionInfo read_func = length_func;
+		read_func.arguments.push_back(ShaderLanguage::StageFunctionInfo::Argument("index", ShaderLanguage::TYPE_UINT));
+
+		for (const char *stage : { "vertex", "fragment" }) {
+			auto &functions = shader_modes[RSE::SHADER_SPATIAL].functions[stage].stage_functions;
+			functions["storage_buffer_length"] = length_func;
+			functions["storage_buffer_read"] = read_func;
+		}
+	}
+
 	shader_modes[RSE::SHADER_SPATIAL].functions["vertex"].built_ins["VERTEX"] = ShaderLanguage::TYPE_VEC3;
 	shader_modes[RSE::SHADER_SPATIAL].functions["vertex"].built_ins["NORMAL"] = ShaderLanguage::TYPE_VEC3;
 	shader_modes[RSE::SHADER_SPATIAL].functions["vertex"].built_ins["TANGENT"] = ShaderLanguage::TYPE_VEC3;

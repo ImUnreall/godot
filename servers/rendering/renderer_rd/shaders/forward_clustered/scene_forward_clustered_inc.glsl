@@ -318,6 +318,22 @@ layout(set = 0, binding = 18) uniform texture2D ltc_lut1;
 layout(set = 0, binding = 19) uniform texture2D ltc_lut2;
 
 layout(set = 0, binding = 20) uniform texture2D area_light_atlas;
+
+layout(set = 0, binding = 21, std430) readonly buffer SpatialStorageBuffer {
+	uint words[];
+} spatial_storage_buffer;
+
+uint storage_buffer_length(int slot) {
+	return slot == 0 ? uint(spatial_storage_buffer.words.length()) : 0u;
+}
+
+uint storage_buffer_read(int slot, uint index) {
+	if (index >= storage_buffer_length(slot)) {
+		return 0u;
+	}
+	return spatial_storage_buffer.words[index];
+}
+
 /* Set 1: Render Pass (changes per render pass) */
 
 layout(set = 1, binding = 0, std140) uniform SceneDataBlock {

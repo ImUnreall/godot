@@ -3475,6 +3475,14 @@ void RenderForwardClustered::_update_render_base_uniform_set() {
 			uniforms.push_back(u);
 		}
 
+		{
+			RD::Uniform u;
+			u.binding = 21;
+			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+			u.append_id(test_storage_buffer);
+			uniforms.push_back(u);
+		}
+
 		render_base_uniform_set = RD::get_singleton()->uniform_set_create(uniforms, scene_shader.default_shader_rd, SCENE_UNIFORM_SET);
 	}
 }
@@ -5275,6 +5283,11 @@ RenderForwardClustered::RenderForwardClustered() {
 #endif
 
 		{
+			// Temporary slot zero for the Forward+ spatial buffer smoke test.
+			const float heights[] = { 0.0f, 0.25f, 0.5f, 1.0f };
+			test_storage_buffer = RD::get_singleton()->storage_buffer_create(sizeof(heights), Span<float>(heights).reinterpret<uint8_t>());
+		}
+		{
 			//lightmaps
 			scene_state.max_lightmaps = MAX_LIGHTMAPS;
 			defines += "\n#define MAX_LIGHTMAP_TEXTURES " + itos(scene_state.max_lightmaps) + "\n";
@@ -5396,6 +5409,8 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+	RD::get_singleton()->free_rid(test_storage_buffer);
+
 	if (ss_effects != nullptr) {
 		memdelete(ss_effects);
 		ss_effects = nullptr;

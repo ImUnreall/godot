@@ -716,6 +716,8 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 		actions.renames["MODELVIEW_NORMAL_MATRIX"] = "modelview_normal";
 		actions.renames["MAIN_CAM_INV_VIEW_MATRIX"] = "scene_data.main_cam_inv_view_matrix";
 
+		actions.renames["storage_buffer_read"] = "storage_buffer_read";
+		actions.renames["storage_buffer_length"] = "storage_buffer_length";
 		actions.renames["VERTEX"] = "vertex";
 		actions.renames["NORMAL"] = "normal_highp";
 		actions.renames["TANGENT"] = "tangent";
