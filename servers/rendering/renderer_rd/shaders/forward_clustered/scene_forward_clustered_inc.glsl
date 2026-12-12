@@ -323,17 +323,6 @@ layout(set = 0, binding = 21, std430) readonly buffer SpatialStorageBuffer {
 	uint words[];
 } spatial_storage_buffer;
 
-uint storage_buffer_length(int slot) {
-	return slot == 0 ? uint(spatial_storage_buffer.words.length()) : 0u;
-}
-
-uint storage_buffer_read(int slot, uint index) {
-	if (index >= storage_buffer_length(slot)) {
-		return 0u;
-	}
-	return spatial_storage_buffer.words[index];
-}
-
 /* Set 1: Render Pass (changes per render pass) */
 
 layout(set = 1, binding = 0, std140) uniform SceneDataBlock {
@@ -364,7 +353,7 @@ struct ImplementationData {
 	bool volumetric_fog_enabled;
 	float volumetric_fog_inv_length;
 	float volumetric_fog_detail_spread;
-	uint volumetric_fog_pad;
+	uint spatial_storage_word_count;
 };
 
 layout(set = 1, binding = 1, std140) uniform ImplementationDataBlock {
@@ -373,6 +362,17 @@ layout(set = 1, binding = 1, std140) uniform ImplementationDataBlock {
 implementation_data_block;
 
 #define implementation_data implementation_data_block.data
+
+uint storage_buffer_length(int slot) {
+	return slot == 0 ? implementation_data.spatial_storage_word_count : 0u;
+}
+
+uint storage_buffer_read(int slot, uint index) {
+	if (index >= storage_buffer_length(slot)) {
+		return 0u;
+	}
+	return spatial_storage_buffer.words[index];
+}
 
 struct InstanceData {
 	mat3x4 transform;

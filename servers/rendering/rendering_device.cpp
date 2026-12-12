@@ -1510,6 +1510,19 @@ void RenderingDevice::buffer_flush(RID p_buffer) {
 	driver->buffer_flush(buffer->driver_id);
 }
 
+bool RenderingDevice::set_global_storage_buffer(RID p_buffer) {
+	if (p_buffer.is_valid()) {
+		const Buffer *buffer = storage_buffer_owner.get_or_null(p_buffer);
+		ERR_FAIL_NULL_V_MSG(buffer, false, "Expected a storage buffer from the main RenderingDevice.");
+		ERR_FAIL_COND_V_MSG(buffer->size == 0 || buffer->size % sizeof(uint32_t) != 0, false, "Spatial storage buffers must contain whole 32-bit words.");
+		global_storage_word_count = buffer->size / sizeof(uint32_t);
+	} else {
+		global_storage_word_count = 0;
+	}
+	global_storage_buffer = p_buffer;
+	return true;
+}
+
 RID RenderingDevice::storage_buffer_create(uint32_t p_size_bytes, Span<uint8_t> p_data, BitField<StorageBufferUsage> p_usage, BitField<BufferCreationBits> p_creation_bits) {
 	ERR_FAIL_COND_V(p_data.size() && (uint32_t)p_data.size() != p_size_bytes, RID());
 
@@ -7842,6 +7855,9 @@ void RenderingDevice::_free_internal(RID p_id) {
 
 		RDG::resource_tracker_free(storage_buffer->draw_tracker);
 		frames[frame].buffers_to_dispose_of.push_back(*storage_buffer);
+		if (global_storage_buffer == p_id) {
+			set_global_storage_buffer(RID());
+		}
 		storage_buffer_owner.free(p_id);
 	} else if (uniform_set_owner.owns(p_id)) {
 		UniformSet *uniform_set = uniform_set_owner.get_or_null(p_id);

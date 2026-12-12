@@ -1821,6 +1821,22 @@
 				Overrides the global shader uniform [param name] with [param value]. Equivalent to the [ShaderGlobalsOverride] node.
 			</description>
 		</method>
+		<method name="global_storage_buffer_clear">
+			<return type="bool" />
+			<param index="0" name="slot" type="int" />
+			<description>
+				Unbinds [param slot] without freeing the buffer. Call on the render thread. Returns [code]true[/code] on success. An empty slot has zero length and reads as zero.
+			</description>
+		</method>
+		<method name="global_storage_buffer_set">
+			<return type="bool" />
+			<param index="0" name="slot" type="int" />
+			<param index="1" name="buffer" type="RID" />
+			<description>
+				Binds a storage buffer from [method get_rendering_device] for read-only access in Forward+ spatial shaders. Only slot 0 is supported. Call on the render thread before drawing. The size must be a positive multiple of four bytes. Shader indices and lengths count 32-bit words.
+				Returns [code]true[/code] on success. The caller retains ownership. An empty RID clears the slot, as does freeing the bound buffer.
+			</description>
+		</method>
 		<method name="has_changed" qualifiers="const">
 			<return type="bool" />
 			<description>

@@ -1888,6 +1888,19 @@ RenderingDevice *RenderingServer::get_rendering_device() const {
 	return RenderingDevice::get_singleton();
 }
 
+bool RenderingServer::global_storage_buffer_set(int p_slot, RID p_buffer) {
+	ERR_FAIL_COND_V_MSG(!is_on_render_thread(), false, "Use call_on_render_thread to change spatial storage buffers.");
+	ERR_FAIL_COND_V_MSG(p_slot != 0, false, "Only spatial storage buffer slot 0 is available.");
+	ERR_FAIL_COND_V_MSG(get_current_rendering_method() != "forward_plus", false, "Spatial storage buffers require Forward+.");
+	RenderingDevice *rd = get_rendering_device();
+	ERR_FAIL_NULL_V(rd, false);
+	return rd->set_global_storage_buffer(p_buffer);
+}
+
+bool RenderingServer::global_storage_buffer_clear(int p_slot) {
+	return global_storage_buffer_set(p_slot, RID());
+}
+
 RenderingDevice *RenderingServer::create_local_rendering_device() const {
 	RenderingDevice *device = RenderingDevice::get_singleton();
 	if (!device) {
@@ -3587,6 +3600,8 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("force_draw", "swap_buffers", "frame_step"), &RenderingServer::draw, DEFVAL(true), DEFVAL(0.0));
 #ifdef RD_ENABLED
 	ClassDB::bind_method(D_METHOD("get_rendering_device"), &RenderingServer::get_rendering_device);
+	ClassDB::bind_method(D_METHOD("global_storage_buffer_set", "slot", "buffer"), &RenderingServer::global_storage_buffer_set);
+	ClassDB::bind_method(D_METHOD("global_storage_buffer_clear", "slot"), &RenderingServer::global_storage_buffer_clear);
 	ClassDB::bind_method(D_METHOD("create_local_rendering_device"), &RenderingServer::create_local_rendering_device);
 #endif // RD_ENABLED
 

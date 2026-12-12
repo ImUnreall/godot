@@ -793,6 +793,8 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
 		}
 	}
 
+	// Vulkan pads buffer ranges to alignment. Expose only the requested words.
+	scene_state.ubo.spatial_storage_word_count = RD::get_singleton()->get_global_storage_word_count();
 	RD::get_singleton()->buffer_update(scene_state.implementation_uniform_buffers[uniform_buffer_index], 0, sizeof(SceneState::UBO), &scene_state.ubo);
 
 	return uniform_buffer_index;
@@ -3290,7 +3292,8 @@ void RenderForwardClustered::base_uniforms_changed() {
 void RenderForwardClustered::_update_render_base_uniform_set() {
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 
-	if (render_base_uniform_set.is_null() || !RD::get_singleton()->uniform_set_is_valid(render_base_uniform_set) || (lightmap_texture_array_version != light_storage->lightmap_array_get_version())) {
+	const RID storage_buffer = RD::get_singleton()->get_global_storage_buffer();
+	if (bound_storage_buffer != storage_buffer || render_base_uniform_set.is_null() || !RD::get_singleton()->uniform_set_is_valid(render_base_uniform_set) || (lightmap_texture_array_version != light_storage->lightmap_array_get_version())) {
 		if (render_base_uniform_set.is_valid() && RD::get_singleton()->uniform_set_is_valid(render_base_uniform_set)) {
 			RD::get_singleton()->free_rid(render_base_uniform_set);
 		}
@@ -3479,7 +3482,8 @@ void RenderForwardClustered::_update_render_base_uniform_set() {
 			RD::Uniform u;
 			u.binding = 21;
 			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
-			u.append_id(test_storage_buffer);
+			bound_storage_buffer = storage_buffer;
+			u.append_id(storage_buffer.is_valid() ? storage_buffer : empty_storage_buffer);
 			uniforms.push_back(u);
 		}
 
@@ -5283,9 +5287,9 @@ RenderForwardClustered::RenderForwardClustered() {
 #endif
 
 		{
-			// Temporary slot zero for the Forward+ spatial buffer smoke test.
-			const float heights[] = { 0.0f, 0.25f, 0.5f, 1.0f };
-			test_storage_buffer = RD::get_singleton()->storage_buffer_create(sizeof(heights), Span<float>(heights).reinterpret<uint8_t>());
+			// Keep binding 21 valid even when the logical word count is zero.
+			const uint32_t zeros[4] = {};
+			empty_storage_buffer = RD::get_singleton()->storage_buffer_create(sizeof(zeros), Span<uint32_t>(zeros).reinterpret<uint8_t>());
 		}
 		{
 			//lightmaps
@@ -5409,7 +5413,7 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
-	RD::get_singleton()->free_rid(test_storage_buffer);
+	RD::get_singleton()->free_rid(empty_storage_buffer);
 
 	if (ss_effects != nullptr) {
 		memdelete(ss_effects);

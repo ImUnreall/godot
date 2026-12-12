@@ -1044,6 +1044,8 @@ public:
 
 #ifdef RD_ENABLED
 	RenderingDevice *get_rendering_device() const;
+	bool global_storage_buffer_set(int p_slot, RID p_buffer);
+	bool global_storage_buffer_clear(int p_slot);
 	RenderingDevice *create_local_rendering_device() const;
 #endif // RD_ENABLED
 

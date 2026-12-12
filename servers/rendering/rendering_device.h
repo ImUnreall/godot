@@ -213,6 +213,8 @@ private:
 
 	RID_Owner<Buffer, true> uniform_buffer_owner;
 	RID_Owner<Buffer, true> storage_buffer_owner;
+	RID global_storage_buffer; // Borrowed. Cleared when the buffer is freed.
+	uint32_t global_storage_word_count = 0;
 	RID_Owner<Buffer, true> texture_buffer_owner;
 
 	struct BufferGetDataRequest {
@@ -1060,6 +1062,10 @@ public:
 	RID _uniform_buffer_create(uint32_t p_size_bytes, const Vector<uint8_t> &p_data, BitField<BufferCreationBits> p_creation_bits = 0) {
 		return uniform_buffer_create(p_size_bytes, p_data, p_creation_bits);
 	}
+
+	bool set_global_storage_buffer(RID p_buffer);
+	RID get_global_storage_buffer() const { return global_storage_buffer; }
+	uint32_t get_global_storage_word_count() const { return global_storage_word_count; }
 
 	RID storage_buffer_create(uint32_t p_size_bytes, Span<uint8_t> p_data = {}, BitField<StorageBufferUsage> p_usage = 0, BitField<BufferCreationBits> p_creation_bits = 0);
 	RID _storage_buffer_create(uint32_t p_size_bytes, const Vector<uint8_t> &p_data, BitField<StorageBufferUsage> p_usage = 0, BitField<BufferCreationBits> p_creation_bits = 0) {
