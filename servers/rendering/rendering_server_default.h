@@ -434,6 +434,7 @@ public:
 
 	FUNCRIDSPLIT(multimesh)
 
+	FUNC2(multimesh_allocate_transformless, RID, int)
 	FUNC6(multimesh_allocate_data, RID, int, RSE::MultimeshTransformFormat, bool, bool, bool)
 	FUNC1RC(int, multimesh_get_instance_count, RID)
 

@@ -30,6 +30,10 @@
 
 #include "mesh_storage.h"
 
+#include "core/os/os.h"
+#ifdef FORWARD_RD_ENABLED
+#include "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h"
+#endif
 #include "servers/rendering/renderer_viewport.h"
 #include "servers/rendering/rendering_server.h"
 #include "servers/rendering/rendering_server_types.h"
@@ -1574,12 +1578,48 @@ void MeshStorage::_multimesh_free(RID p_rid) {
 	multimesh_owner.free(p_rid);
 }
 
+void MeshStorage::multimesh_allocate_transformless(RID p_multimesh, int p_instances) {
+#ifdef FORWARD_RD_ENABLED
+	ERR_FAIL_COND_MSG(!RendererSceneRenderImplementation::RenderForwardClustered::get_singleton() || OS::get_singleton()->get_current_rendering_driver_name() != "vulkan", "Transformless MultiMeshes require Forward+ and Vulkan.");
+	ERR_FAIL_COND(p_instances < 0);
+	_multimesh_allocate_storage(p_multimesh, p_instances, RSE::MULTIMESH_TRANSFORM_3D, false, false, true, true);
+#else
+	ERR_FAIL_MSG("Transformless MultiMeshes require Forward+ and Vulkan.");
+#endif
+}
+
 void MeshStorage::_multimesh_allocate_data(RID p_multimesh, int p_instances, RSE::MultimeshTransformFormat p_transform_format, bool p_use_colors, bool p_use_custom_data, bool p_use_indirect) {
+	_multimesh_allocate_storage(p_multimesh, p_instances, p_transform_format, p_use_colors, p_use_custom_data, p_use_indirect, false);
+}
+
+void MeshStorage::_multimesh_allocate_storage(RID p_multimesh, int p_instances, RSE::MultimeshTransformFormat p_transform_format, bool p_use_colors, bool p_use_custom_data, bool p_use_indirect, bool p_transformless) {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL(multimesh);
 
-	if (multimesh->instances == p_instances && multimesh->xform_format == p_transform_format && multimesh->uses_colors == p_use_colors && multimesh->uses_custom_data == p_use_custom_data && multimesh->indirect == p_use_indirect) {
+	if (!p_transformless && !multimesh->interpolator.transformless && multimesh->instances == p_instances && multimesh->xform_format == p_transform_format && multimesh->uses_colors == p_use_colors && multimesh->uses_custom_data == p_use_custom_data && multimesh->indirect == p_use_indirect) {
 		return;
+	}
+
+	// A repeated transformless allocation also resets the GPU-owned count.
+	if (p_transformless || multimesh->interpolator.transformless) {
+		if (multimesh->dirty) {
+			MultiMesh **link = &multimesh_dirty_list;
+			while (*link && *link != multimesh) {
+				link = &(*link)->dirty_list;
+			}
+			if (*link) {
+				*link = multimesh->dirty_list;
+			}
+			multimesh->dirty = false;
+			multimesh->dirty_list = nullptr;
+		}
+		multimesh->command_counts.clear();
+		multimesh->visible_instances = -1;
+		if (p_transformless) {
+			_interpolation_data.notify_free_multimesh(p_multimesh);
+			multimesh->interpolator = MultiMeshInterpolator();
+		}
+		multimesh->interpolator.transformless = p_transformless;
 	}
 
 	if (multimesh->buffer.is_valid()) {
@@ -1617,10 +1657,6 @@ void MeshStorage::_multimesh_allocate_data(RID p_multimesh, int p_instances, RSE
 
 	multimesh->indirect = p_use_indirect;
 
-	if (p_use_indirect && multimesh->mesh.is_valid()) {
-		_multimesh_create_indirect_command_buffer(multimesh);
-	}
-
 	//print_line("allocate, elements: " + itos(p_instances) + " 2D: " + itos(p_transform_format == RSE::MULTIMESH_TRANSFORM_2D) + " colors " + itos(multimesh->uses_colors) + " data " + itos(multimesh->uses_custom_data) + " stride " + itos(multimesh->stride_cache) + " total size " + itos(multimesh->stride_cache * multimesh->instances));
 	multimesh->data_cache = Vector<float>();
 	multimesh->aabb = AABB();
@@ -1631,18 +1667,24 @@ void MeshStorage::_multimesh_allocate_data(RID p_multimesh, int p_instances, RSE
 	multimesh->motion_vectors_last_change = -1;
 	multimesh->motion_vectors_enabled = false;
 
-	if (multimesh->instances) {
+	if (p_transformless && p_instances > 0) {
+		// Keep set 2 valid. The shader never indexes this private descriptor.
+		multimesh->buffer = RD::get_singleton()->storage_buffer_create(4 * sizeof(float));
+	} else if (multimesh->instances) {
 		uint32_t buffer_size = multimesh->instances * multimesh->stride_cache * sizeof(float);
 		LocalVector<uint8_t> zeros;
 		zeros.resize_initialized(buffer_size);
 		multimesh->buffer = RD::get_singleton()->storage_buffer_create(buffer_size, zeros.span());
+	}
+	if (p_use_indirect && multimesh->mesh.is_valid() && (!p_transformless || multimesh->buffer.is_valid())) {
+		_multimesh_create_indirect_command_buffer(multimesh);
 	}
 
 	multimesh->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_MULTIMESH);
 }
 
 void MeshStorage::_multimesh_enable_motion_vectors(MultiMesh *multimesh) {
-	if (multimesh->motion_vectors_enabled) {
+	if (multimesh->interpolator.transformless || multimesh->motion_vectors_enabled) {
 		return;
 	}
 
@@ -1712,12 +1754,19 @@ void MeshStorage::_multimesh_set_mesh(RID p_multimesh, RID p_mesh) {
 	multimesh->mesh = p_mesh;
 
 	if (multimesh->indirect) {
-		ERR_FAIL_COND(p_mesh.is_null());
 		if (multimesh->command_buffer.is_valid()) {
 			RD::get_singleton()->free_rid(multimesh->command_buffer);
 			multimesh->command_buffer = RID();
 		}
-		_multimesh_create_indirect_command_buffer(multimesh);
+		multimesh->command_counts.clear();
+		if (p_mesh.is_valid() && (!multimesh->interpolator.transformless || multimesh->buffer.is_valid())) {
+			_multimesh_create_indirect_command_buffer(multimesh);
+		}
+	}
+
+	if (multimesh->interpolator.transformless) {
+		multimesh->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_MESH);
+		return;
 	}
 
 	if (multimesh->instances == 0) {
@@ -1809,7 +1858,7 @@ void MeshStorage::_multimesh_update_motion_vectors_data_cache(MultiMesh *multime
 }
 
 bool MeshStorage::_multimesh_uses_motion_vectors(MultiMesh *multimesh) {
-	return (RSG::rasterizer->get_frame_number() - multimesh->motion_vectors_last_change) < 2;
+	return !multimesh->interpolator.transformless && (RSG::rasterizer->get_frame_number() - multimesh->motion_vectors_last_change) < 2;
 }
 
 void MeshStorage::_multimesh_mark_dirty(MultiMesh *multimesh, int p_index, bool p_aabb) {
@@ -1915,6 +1964,9 @@ void MeshStorage::_multimesh_create_indirect_command_buffer(MultiMesh *multimesh
 
 	for (uint32_t i = 0; i < mesh->surface_count; i++) {
 		uint32_t count = mesh_surface_get_vertices_drawn_count(mesh->surfaces[i]);
+		if (multimesh->interpolator.transformless) {
+			multimesh->command_counts.push_back(count);
+		}
 		new_vector.set(i * sizeof(uint32_t) * INDIRECT_MULTIMESH_COMMAND_STRIDE, static_cast<uint8_t>(count));
 		new_vector.set(i * sizeof(uint32_t) * INDIRECT_MULTIMESH_COMMAND_STRIDE + 1, static_cast<uint8_t>(count >> 8));
 		new_vector.set(i * sizeof(uint32_t) * INDIRECT_MULTIMESH_COMMAND_STRIDE + 2, static_cast<uint8_t>(count >> 16));
@@ -1928,6 +1980,7 @@ void MeshStorage::_multimesh_create_indirect_command_buffer(MultiMesh *multimesh
 void MeshStorage::_multimesh_instance_set_transform(RID p_multimesh, int p_index, const Transform3D &p_transform) {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL(multimesh);
+	ERR_FAIL_COND_MSG(multimesh->interpolator.transformless, "Transformless MultiMeshes use GPU-owned instance data and counts.");
 	ERR_FAIL_INDEX(p_index, multimesh->instances);
 	ERR_FAIL_COND(multimesh->xform_format != RSE::MULTIMESH_TRANSFORM_3D);
 
@@ -2053,6 +2106,9 @@ Transform3D MeshStorage::_multimesh_instance_get_transform(RID p_multimesh, int 
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL_V(multimesh, Transform3D());
 	ERR_FAIL_INDEX_V(p_index, multimesh->instances, Transform3D());
+	if (multimesh->interpolator.transformless) {
+		return Transform3D();
+	}
 	ERR_FAIL_COND_V(multimesh->xform_format != RSE::MULTIMESH_TRANSFORM_3D, Transform3D());
 
 	_multimesh_make_local(multimesh);
@@ -2109,6 +2165,9 @@ Color MeshStorage::_multimesh_instance_get_color(RID p_multimesh, int p_index) c
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL_V(multimesh, Color());
 	ERR_FAIL_INDEX_V(p_index, multimesh->instances, Color());
+	if (multimesh->interpolator.transformless) {
+		return Color(1, 1, 1, 1);
+	}
 	ERR_FAIL_COND_V(!multimesh->uses_colors, Color());
 
 	_multimesh_make_local(multimesh);
@@ -2132,6 +2191,9 @@ Color MeshStorage::_multimesh_instance_get_custom_data(RID p_multimesh, int p_in
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL_V(multimesh, Color());
 	ERR_FAIL_INDEX_V(p_index, multimesh->instances, Color());
+	if (multimesh->interpolator.transformless) {
+		return Color(0, 0, 0, 0);
+	}
 	ERR_FAIL_COND_V(!multimesh->uses_custom_data, Color());
 
 	_multimesh_make_local(multimesh);
@@ -2154,6 +2216,7 @@ Color MeshStorage::_multimesh_instance_get_custom_data(RID p_multimesh, int p_in
 void MeshStorage::_multimesh_set_buffer(RID p_multimesh, const Vector<float> &p_buffer) {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL(multimesh);
+	ERR_FAIL_COND_MSG(multimesh->interpolator.transformless, "Transformless MultiMeshes use GPU-owned instance data and counts.");
 	ERR_FAIL_COND(p_buffer.size() != (multimesh->instances * (int)multimesh->stride_cache));
 
 	bool used_motion_vectors = multimesh->motion_vectors_enabled;
@@ -2207,13 +2270,13 @@ RID MeshStorage::_multimesh_get_command_buffer_rd_rid(RID p_multimesh) const {
 RID MeshStorage::_multimesh_get_buffer_rd_rid(RID p_multimesh) const {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL_V(multimesh, RID());
-	return multimesh->buffer;
+	return multimesh->interpolator.transformless ? RID() : multimesh->buffer;
 }
 
 Vector<float> MeshStorage::_multimesh_get_buffer(RID p_multimesh) const {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL_V(multimesh, Vector<float>());
-	if (multimesh->buffer.is_null()) {
+	if (multimesh->interpolator.transformless || multimesh->buffer.is_null()) {
 		return Vector<float>();
 	} else {
 		Vector<float> ret;
@@ -2235,6 +2298,7 @@ Vector<float> MeshStorage::_multimesh_get_buffer(RID p_multimesh) const {
 void MeshStorage::_multimesh_set_visible_instances(RID p_multimesh, int p_visible) {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL(multimesh);
+	ERR_FAIL_COND_MSG(multimesh->interpolator.transformless, "Transformless MultiMeshes use GPU-owned instance data and counts.");
 	ERR_FAIL_COND(p_visible < -1 || p_visible > multimesh->instances);
 	if (multimesh->visible_instances == p_visible) {
 		return;
@@ -2273,6 +2337,9 @@ void MeshStorage::_multimesh_set_custom_aabb(RID p_multimesh, const AABB &p_aabb
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL(multimesh);
 	multimesh->custom_aabb = p_aabb;
+	if (multimesh->interpolator.transformless) {
+		multimesh->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_MULTIMESH_VISIBLE_INSTANCES);
+	}
 	multimesh->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_AABB);
 }
 
@@ -2285,6 +2352,10 @@ AABB MeshStorage::_multimesh_get_custom_aabb(RID p_multimesh) const {
 AABB MeshStorage::_multimesh_get_aabb(RID p_multimesh) {
 	MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 	ERR_FAIL_NULL_V(multimesh, AABB());
+	if (multimesh->interpolator.transformless && multimesh->instances > 0) {
+		ERR_FAIL_COND_V_MSG(!multimesh->custom_aabb.has_volume() || !multimesh->custom_aabb.is_finite(), AABB(), "Set a finite, positive-volume custom AABB before drawing a transformless MultiMesh.");
+		return multimesh->custom_aabb;
+	}
 	if (multimesh->custom_aabb != AABB()) {
 		return multimesh->custom_aabb;
 	}

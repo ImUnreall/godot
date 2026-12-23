@@ -119,6 +119,7 @@ public:
 
 		// Quality determines whether to use lerp or slerp etc.
 		int quality = 0;
+		bool transformless = false;
 		bool interpolated = false;
 		bool on_interpolate_update_list = false;
 		bool on_transform_update_list = false;
@@ -132,6 +133,7 @@ public:
 	virtual void multimesh_initialize(RID p_rid);
 	virtual void multimesh_free(RID p_rid);
 
+	virtual void multimesh_allocate_transformless(RID p_multimesh, int p_instances) { ERR_FAIL_MSG("Transformless MultiMeshes require Forward+ and Vulkan."); }
 	virtual void multimesh_allocate_data(RID p_multimesh, int p_instances, RSE::MultimeshTransformFormat p_transform_format, bool p_use_colors = false, bool p_use_custom_data = false, bool p_use_indirect = false);
 
 	virtual int multimesh_get_instance_count(RID p_multimesh) const;

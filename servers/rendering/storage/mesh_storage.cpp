@@ -265,6 +265,7 @@ Vector<float> RendererMeshStorage::multimesh_get_buffer(RID p_multimesh) const {
 
 void RendererMeshStorage::multimesh_set_buffer_interpolated(RID p_multimesh, const Vector<float> &p_buffer, const Vector<float> &p_buffer_prev) {
 	MultiMeshInterpolator *mmi = _multimesh_get_interpolator(p_multimesh);
+	ERR_FAIL_COND_MSG(mmi && mmi->transformless, "Transformless MultiMeshes do not support physics interpolation.");
 	if (mmi) {
 		ERR_FAIL_COND_MSG(p_buffer.size() != mmi->_data_curr.size(), "Buffer for current frame should have " + itos(mmi->_data_curr.size()) + " elements, got " + itos(p_buffer.size()) + " instead.");
 		ERR_FAIL_COND_MSG(p_buffer_prev.size() != mmi->_data_prev.size(), "Buffer for previous frame should have " + itos(mmi->_data_prev.size()) + " elements, got " + itos(p_buffer_prev.size()) + " instead.");
@@ -285,6 +286,7 @@ void RendererMeshStorage::multimesh_set_buffer_interpolated(RID p_multimesh, con
 
 void RendererMeshStorage::multimesh_set_physics_interpolated(RID p_multimesh, bool p_interpolated) {
 	MultiMeshInterpolator *mmi = _multimesh_get_interpolator(p_multimesh);
+	ERR_FAIL_COND_MSG(mmi && mmi->transformless && p_interpolated, "Transformless MultiMeshes do not support physics interpolation.");
 	if (mmi) {
 		if (p_interpolated == mmi->interpolated) {
 			return;
@@ -306,6 +308,7 @@ void RendererMeshStorage::multimesh_set_physics_interpolated(RID p_multimesh, bo
 void RendererMeshStorage::multimesh_set_physics_interpolation_quality(RID p_multimesh, RSE::MultimeshPhysicsInterpolationQuality p_quality) {
 	ERR_FAIL_COND((p_quality < 0) || (p_quality > 1));
 	MultiMeshInterpolator *mmi = _multimesh_get_interpolator(p_multimesh);
+	ERR_FAIL_COND_MSG(mmi && mmi->transformless, "Transformless MultiMeshes do not support physics interpolation.");
 	if (mmi) {
 		mmi->quality = (int)p_quality;
 	}
@@ -313,6 +316,7 @@ void RendererMeshStorage::multimesh_set_physics_interpolation_quality(RID p_mult
 
 void RendererMeshStorage::multimesh_instance_reset_physics_interpolation(RID p_multimesh, int p_index) {
 	MultiMeshInterpolator *mmi = _multimesh_get_interpolator(p_multimesh);
+	ERR_FAIL_COND_MSG(mmi && mmi->transformless, "Transformless MultiMeshes do not support physics interpolation.");
 	if (mmi) {
 		ERR_FAIL_INDEX(p_index, mmi->_num_instances);
 
@@ -328,6 +332,7 @@ void RendererMeshStorage::multimesh_instance_reset_physics_interpolation(RID p_m
 
 void RendererMeshStorage::multimesh_instances_reset_physics_interpolation(RID p_multimesh) {
 	MultiMeshInterpolator *mmi = _multimesh_get_interpolator(p_multimesh);
+	ERR_FAIL_COND_MSG(mmi && mmi->transformless, "Transformless MultiMeshes do not support physics interpolation.");
 	if (mmi && mmi->_data_curr.size()) {
 		// We don't want to invoke COW here, so copy the data directly.
 		ERR_FAIL_COND(mmi->_data_prev.size() != mmi->_data_curr.size());

@@ -264,74 +264,78 @@ void vertex_shader(vec3 vertex_input,
 	if (sc_multimesh()) {
 		//multimesh, instances are for it
 
+		if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_MULTIMESH_TRANSFORMLESS)) {
+			matrix = mat4(1.0);
+		} else {
 #ifdef USE_PARTICLE_TRAILS
-		uint trail_size = (instances.data[instance_index].flags >> INSTANCE_FLAGS_PARTICLE_TRAIL_SHIFT) & INSTANCE_FLAGS_PARTICLE_TRAIL_MASK;
-		uint stride = 3 + 1 + 1; //particles always uses this format
+			uint trail_size = (instances.data[instance_index].flags >> INSTANCE_FLAGS_PARTICLE_TRAIL_SHIFT) & INSTANCE_FLAGS_PARTICLE_TRAIL_MASK;
+			uint stride = 3 + 1 + 1; //particles always uses this format
 
-		uint offset = trail_size * stride * INSTANCE_INDEX;
-
-#ifdef COLOR_USED
-		vec4 pcolor;
-#endif
-		{
-			uint boffset = offset + bone_attrib.x * stride;
-			matrix = mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.x;
-#ifdef COLOR_USED
-			pcolor = transforms.data[boffset + 3] * weight_attrib.x;
-#endif
-		}
-		if (weight_attrib.y > 0.001) {
-			uint boffset = offset + bone_attrib.y * stride;
-			matrix += mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.y;
-#ifdef COLOR_USED
-			pcolor += transforms.data[boffset + 3] * weight_attrib.y;
-#endif
-		}
-		if (weight_attrib.z > 0.001) {
-			uint boffset = offset + bone_attrib.z * stride;
-			matrix += mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.z;
-#ifdef COLOR_USED
-			pcolor += transforms.data[boffset + 3] * weight_attrib.z;
-#endif
-		}
-		if (weight_attrib.w > 0.001) {
-			uint boffset = offset + bone_attrib.w * stride;
-			matrix += mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.w;
-#ifdef COLOR_USED
-			pcolor += transforms.data[boffset + 3] * weight_attrib.w;
-#endif
-		}
-
-		instance_custom = transforms.data[offset + 4];
+			uint offset = trail_size * stride * INSTANCE_INDEX;
 
 #ifdef COLOR_USED
-		color_interp *= pcolor;
+			vec4 pcolor;
+#endif
+			{
+				uint boffset = offset + bone_attrib.x * stride;
+				matrix = mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.x;
+#ifdef COLOR_USED
+				pcolor = transforms.data[boffset + 3] * weight_attrib.x;
+#endif
+			}
+			if (weight_attrib.y > 0.001) {
+				uint boffset = offset + bone_attrib.y * stride;
+				matrix += mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.y;
+#ifdef COLOR_USED
+				pcolor += transforms.data[boffset + 3] * weight_attrib.y;
+#endif
+			}
+			if (weight_attrib.z > 0.001) {
+				uint boffset = offset + bone_attrib.z * stride;
+				matrix += mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.z;
+#ifdef COLOR_USED
+				pcolor += transforms.data[boffset + 3] * weight_attrib.z;
+#endif
+			}
+			if (weight_attrib.w > 0.001) {
+				uint boffset = offset + bone_attrib.w * stride;
+				matrix += mat4(transforms.data[boffset + 0], transforms.data[boffset + 1], transforms.data[boffset + 2], vec4(0.0, 0.0, 0.0, 1.0)) * weight_attrib.w;
+#ifdef COLOR_USED
+				pcolor += transforms.data[boffset + 3] * weight_attrib.w;
+#endif
+			}
+
+			instance_custom = transforms.data[offset + 4];
+
+#ifdef COLOR_USED
+			color_interp *= pcolor;
 #endif
 
 #else
-		uint stride = multimesh_stride();
-		uint offset = stride * (INSTANCE_INDEX + multimesh_offset);
+			uint stride = multimesh_stride();
+			uint offset = stride * (INSTANCE_INDEX + multimesh_offset);
 
-		if (sc_multimesh_format_2d()) {
-			matrix = mat4(transforms.data[offset + 0], transforms.data[offset + 1], vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
-			offset += 2;
-		} else {
-			matrix = mat4(transforms.data[offset + 0], transforms.data[offset + 1], transforms.data[offset + 2], vec4(0.0, 0.0, 0.0, 1.0));
-			offset += 3;
-		}
+			if (sc_multimesh_format_2d()) {
+				matrix = mat4(transforms.data[offset + 0], transforms.data[offset + 1], vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+				offset += 2;
+			} else {
+				matrix = mat4(transforms.data[offset + 0], transforms.data[offset + 1], transforms.data[offset + 2], vec4(0.0, 0.0, 0.0, 1.0));
+				offset += 3;
+			}
 
-		if (sc_multimesh_has_color()) {
+			if (sc_multimesh_has_color()) {
 #ifdef COLOR_USED
-			color_interp *= transforms.data[offset];
+				color_interp *= transforms.data[offset];
 #endif
-			offset += 1;
-		}
+				offset += 1;
+			}
 
-		if (sc_multimesh_has_custom_data()) {
-			instance_custom = transforms.data[offset];
-		}
+			if (sc_multimesh_has_custom_data()) {
+				instance_custom = transforms.data[offset];
+			}
 
 #endif
+		}
 		//transpose
 		matrix = transpose(matrix);
 #if !defined(USE_DOUBLE_PRECISION) || defined(SKIP_TRANSFORM_USED) || defined(VERTEX_WORLD_COORDS_USED) || defined(MODEL_MATRIX_USED)

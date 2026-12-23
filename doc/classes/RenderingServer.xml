@@ -2786,6 +2786,16 @@
 				Sets up the multimesh using the specified data. The number of instances is set by [param instances]. The format of the instance transforms is set by [param transform_format], which should be set according to whether the multimesh is meant to be rendered in 2D or 3D. If [param color_format] is [code]true[/code], each instance will have a color associated with it. If [param custom_data_format] is [code]true[/code], each instance will have a custom data vector associated with it. If [param use_indirect] is [code]true[/code], an indirect command buffer will be created for this multimesh, allowing the instance count to be modified directly on the GPU. See also [method multimesh_get_command_buffer_rd_rid].
 			</description>
 		</method>
+		<method name="multimesh_allocate_transformless">
+			<return type="void" />
+			<param index="0" name="multimesh" type="RID" />
+			<param index="1" name="instances" type="int" />
+			<description>
+				Allocates capacity for [param instances] indirect 3D instances on Forward+ with Vulkan. Zero releases the buffers. The spatial shader supplies placement using [code]INSTANCE_ID[/code]. Set a finite local custom AABB with positive volume before drawing.
+				Each surface starts with zero visible instances. Compute must write a count between zero and capacity and leave the other command words unchanged. Draws use the base surface without automatic mesh LOD selection. Reacquire the command buffer after allocation or mesh replacement.
+				Per-instance transform storage, colors, custom data, physics interpolation and CPU visible-count writes are unsupported. Use [method multimesh_allocate_data] to restore ordinary storage.
+			</description>
+		</method>
 		<method name="multimesh_create">
 			<return type="RID" />
 			<description>
@@ -2814,14 +2824,14 @@
 			<return type="RID" />
 			<param index="0" name="multimesh" type="RID" />
 			<description>
-				Returns the [RenderingDevice] [RID] handle of the [MultiMesh], which can be used as any other buffer on the Rendering Device.
+				Returns the [RenderingDevice] [RID] handle of the [MultiMesh], which can be used as any other buffer on the Rendering Device. Returns an invalid [RID] for transformless MultiMeshes.
 			</description>
 		</method>
 		<method name="multimesh_get_command_buffer_rd_rid" qualifiers="const">
 			<return type="RID" />
 			<param index="0" name="multimesh" type="RID" />
 			<description>
-				Returns the [RenderingDevice] [RID] handle of the [MultiMesh] command buffer. This [RID] is only valid if [code]use_indirect[/code] is set to [code]true[/code] when allocating data through [method multimesh_allocate_data]. It can be used to directly modify the instance count via buffer.
+				Returns the [RenderingDevice] [RID] handle of the [MultiMesh] command buffer. Requires an indirect allocation through [method multimesh_allocate_data] or [method multimesh_allocate_transformless] and a mesh with surfaces. It can be used to directly modify the instance count via buffer.
 				The data structure is dependent on both how many surfaces the mesh contains and whether it is indexed or not, the buffer has 5 integers in it, with the last unused if the mesh is not indexed.
 				Each of the values in the buffer correspond to these options:
 				[codeblock lang=text]

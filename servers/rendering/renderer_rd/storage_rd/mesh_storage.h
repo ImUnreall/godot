@@ -255,6 +255,7 @@ private:
 		RID buffer; //storage buffer
 		RID uniform_set_3d;
 		RID uniform_set_2d;
+		LocalVector<uint32_t> command_counts; // Base geometry counts for transformless draws.
 		RID command_buffer; //used if indirect setting is used
 
 		bool dirty = false;
@@ -267,6 +268,7 @@ private:
 
 	mutable RID_Owner<MultiMesh, true> multimesh_owner;
 
+	void _multimesh_allocate_storage(RID p_multimesh, int p_instances, RSE::MultimeshTransformFormat p_transform_format, bool p_use_colors, bool p_use_custom_data, bool p_use_indirect, bool p_transformless);
 	MultiMesh *multimesh_dirty_list = nullptr;
 
 	_FORCE_INLINE_ void _multimesh_make_local(MultiMesh *multimesh) const;
@@ -664,6 +666,7 @@ public:
 	virtual void _multimesh_initialize(RID p_multimesh) override;
 	virtual void _multimesh_free(RID p_rid) override;
 
+	void multimesh_allocate_transformless(RID p_multimesh, int p_instances) override;
 	virtual void _multimesh_allocate_data(RID p_multimesh, int p_instances, RSE::MultimeshTransformFormat p_transform_format, bool p_use_colors = false, bool p_use_custom_data = false, bool p_use_indirect = false) override;
 	virtual int _multimesh_get_instance_count(RID p_multimesh) const override;
 
@@ -700,6 +703,12 @@ public:
 	bool _multimesh_uses_motion_vectors_offsets(RID p_multimesh);
 	bool _multimesh_uses_motion_vectors(RID p_multimesh);
 
+	_FORCE_INLINE_ bool multimesh_is_transformless(RID p_multimesh) const {
+		MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
+		ERR_FAIL_NULL_V(multimesh, false);
+		return multimesh->interpolator.transformless;
+	}
+
 	_FORCE_INLINE_ bool multimesh_uses_indirect(RID p_multimesh) const {
 		MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 		ERR_FAIL_NULL_V(multimesh, false);
@@ -727,6 +736,17 @@ public:
 	_FORCE_INLINE_ uint32_t multimesh_get_instances_to_draw(RID p_multimesh) const {
 		MultiMesh *multimesh = multimesh_owner.get_or_null(p_multimesh);
 		ERR_FAIL_NULL_V(multimesh, 0);
+		if (multimesh->interpolator.transformless) {
+			if (multimesh->command_buffer.is_null() || !multimesh->custom_aabb.has_volume() || !multimesh->custom_aabb.is_finite()) {
+				return 0;
+			}
+			// A mesh can be edited in place without replacing its RID.
+			const Mesh *mesh = mesh_owner.get_or_null(multimesh->mesh);
+			ERR_FAIL_COND_V_MSG(!mesh || mesh->surface_count != multimesh->command_counts.size(), 0, "Reallocate the transformless MultiMesh after editing mesh surfaces.");
+			for (uint32_t i = 0; i < mesh->surface_count; i++) {
+				ERR_FAIL_COND_V_MSG(mesh_surface_get_vertices_drawn_count(mesh->surfaces[i]) != multimesh->command_counts[i], 0, "Reallocate the transformless MultiMesh after editing mesh geometry.");
+			}
+		}
 		if (multimesh->visible_instances >= 0) {
 			return multimesh->visible_instances;
 		}
